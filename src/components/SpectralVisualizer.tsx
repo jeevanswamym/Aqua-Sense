@@ -48,12 +48,12 @@ export function SpectralVisualizer({ reading }: SpectralVisualizerProps) {
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-5 shadow-sm flex flex-col h-full">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+      <div className="flex items-center justify-between mb-4 min-w-0">
+        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2 truncate min-w-0">
           <Palette className="h-4 w-4 text-slate-400" aria-hidden="true" />
           AS7341 Spectral Response
         </h3>
-        <span className="text-[10px] text-slate-500 uppercase tracking-tighter">
+        <span className="text-[10px] text-slate-500 uppercase tracking-tighter whitespace-nowrap shrink-0">
           {hasData ? "Live" : "No data"}
         </span>
       </div>
@@ -63,14 +63,14 @@ export function SpectralVisualizer({ reading }: SpectralVisualizerProps) {
           <BarChart
             data={data}
             layout="vertical"
-            margin={{ top: 20, right: 30, left: 10, bottom: 10 }}
+            margin={{ top: 24, right: 30, left: 44, bottom: 14 }}
           >
             <CartesianGrid vertical stroke="#1e293b" strokeOpacity={0.6} />
             <XAxis type="number" dataKey="value" hide />
             <YAxis
               type="category"
               dataKey="nm"
-              label={{ value: "Wavelength", position: "insideLeft", offset: -8 }}
+              label={{ value: "Wavelength", position: "left", angle: 0, offset: 0 }}
               tick={{ fontSize: 11, fill: "#64748b" }}
               axisLine={false}
               tickLine={false}
@@ -110,8 +110,10 @@ export function SpectralVisualizer({ reading }: SpectralVisualizerProps) {
           </div>
         </div>
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">RGB</div>
-          <div className="text-lg font-mono font-bold text-slate-100 tabular-nums">
+          <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            RGB
+          </div>
+          <div className="text-lg font-mono font-bold text-slate-100 tabular-nums truncate whitespace-nowrap">
             {hasData ? `rgb(${r}, ${g}, ${b})` : "—"}
           </div>
           <div className="text-[10px] text-slate-500 mt-1">
