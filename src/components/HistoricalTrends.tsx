@@ -25,12 +25,9 @@ const RANGE_LABELS: Record<TimeRange, string> = {
 };
 
 const SERIES = [
-  { key: "ph", label: "pH", color: "#ef4444", yAxisId: "left" },
-  { key: "dissolved_oxygen", label: "Dissolved O₂", color: "#22c55e", yAxisId: "left" },
-  { key: "temp_c", label: "Temp", color: "#f97316", yAxisId: "left" },
+  { key: "chl_percentage", label: "Chlorophyll %", color: "#22c55e", yAxisId: "left" },
   { key: "turbidity_ntu", label: "Turbidity", color: "#3b82f6", yAxisId: "right" },
-  { key: "tds", label: "TDS", color: "#8b5cf6", yAxisId: "right" },
-  { key: "chl_corrected", label: "Chl‑a (corr.)", color: "#eab308", yAxisId: "right" },
+  { key: "temp_c", label: "Temp", color: "#f97316", yAxisId: "left" },
 ];
 
 export function HistoricalTrends() {
@@ -140,7 +137,7 @@ function Chart({ data, activeKeys }: { data: TelemetryReading[]; activeKeys: Set
           tick={{ fontSize: 10, fill: "#64748b" }}
           axisLine={false}
           tickLine={false}
-          label={{ value: "pH / DO / Temp", angle: -90, position: "insideLeft", offset: -4 }}
+          label={{ value: "Chl % / Temp", angle: -90, position: "insideLeft", offset: -4 }}
         />
         <YAxis
           yAxisId="right"
@@ -150,7 +147,7 @@ function Chart({ data, activeKeys }: { data: TelemetryReading[]; activeKeys: Set
           tick={{ fontSize: 10, fill: "#64748b" }}
           axisLine={false}
           tickLine={false}
-          label={{ value: "Turbidity / TDS / Chl‑a", angle: -90, position: "insideRight", offset: 4 }}
+          label={{ value: "Turbidity", angle: -90, position: "insideRight", offset: 4 }}
         />
         <Tooltip cursor={{ strokeDasharray: "3 3" }} content={TrendTooltip} />
         {SERIES.filter((s) => activeKeys.has(s.key)).map((s) => (
@@ -223,14 +220,11 @@ function useSetState<T>(initial: T) {
 }
 
 const COLOR_NAMES: Record<string, string> = {
-  "#ef4444": "rose",
   "#22c55e": "emerald",
-  "#f97316": "amber",
   "#3b82f6": "blue",
-  "#8b5cf6": "violet",
-  "#eab308": "yellow",
+  "#f97316": "amber",
 };
 
 function colorName(c: string): string {
-  return COLOR_NAMES[c] ?? "zinc";
+  return COLOR_NAMES[c] ?? "slate";
 }

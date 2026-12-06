@@ -1,6 +1,7 @@
 export type ParamStatus = "optimal" | "warning" | "critical" | "unknown";
 
-export type NavMode = "Station-Keeping" | "Waypoint Patrol" | "Manual Hold";
+export type ParticleType = "clean" | "algal_bloom" | "silt_sediment" | "high_minerals" | "unknown";
+
 export type RelayState = "ON" | "OFF";
 export type AppMode = "live" | "mock";
 export type TimeRange = "1H" | "24H" | "7D" | "30D";
@@ -9,17 +10,16 @@ export interface TelemetryReading {
   id: string;
   device_id: string;
   created_at: string;
-  ph: number | null;
-  turbidity_ntu: number | null;
   chl_raw: number | null;
   chl_corrected: number | null;
-  dissolved_oxygen: number | null;
-  tds: number | null;
+  chl_percentage: number | null;
+  turbidity_ntu: number | null;
+  tds_ppm: number | null;
   temp_c: number | null;
   spectral_json: SpectralChannels | null;
-  lat: number | null;
-  lng: number | null;
+  battery_v: number | null;
   battery_pct: number | null;
+  particle_type: ParticleType;
 }
 
 export interface SpectralChannels {
@@ -50,14 +50,13 @@ export interface DeviceCommand {
   device_id: string;
   updated_at: string;
   sampling_interval_sec: number;
-  nav_mode: NavMode;
-  relay_state: RelayState;
   trigger_sample: boolean;
   chl_k_factor: number;
-  ph_offset: number;
+  clean_water_baseline: number;
 }
 
-export interface WaterCondition {
+export interface ParticleClassification {
+  type: ParticleType;
   label: string;
   variant: "ok" | "alert" | "warn";
   reasons: string[];

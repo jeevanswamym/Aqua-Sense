@@ -1,12 +1,9 @@
 "use client";
 
 import React from "react";
-import { Power, Play, RotateCw, MapPin } from "lucide-react";
+import { Battery, Play, RefreshCw } from "lucide-react";
 import { cn } from "@/components/ui";
 import { useAquaSense } from "@/components/AquaSenseProvider";
-import type { NavMode, RelayState } from "@/types";
-
-const NAV_MODES: NavMode[] = ["Station-Keeping", "Waypoint Patrol", "Manual Hold"];
 
 const INTERVAL_OPTS = [
   { sec: 60, label: "1 min" },
@@ -22,17 +19,13 @@ export function DeviceControlPanel() {
   const cmd = commands;
   const local = React.useMemo<{
     sampling_interval_sec: number;
-    nav_mode: NavMode;
-    relay_state: RelayState;
-    ph_offset: number;
     chl_k_factor: number;
+    clean_water_baseline: number;
   }>(
     () => ({
       sampling_interval_sec: cmd?.sampling_interval_sec ?? 300,
-      nav_mode: cmd?.nav_mode ?? "Station-Keeping",
-      relay_state: cmd?.relay_state ?? "OFF",
-      ph_offset: cmd?.ph_offset ?? 0,
-      chl_k_factor: cmd?.chl_k_factor ?? 1,
+      chl_k_factor: cmd?.chl_k_factor ?? 0.0085,
+      clean_water_baseline: cmd?.clean_water_baseline ?? 1.0,
     }),
     [cmd],
   );
@@ -52,7 +45,7 @@ export function DeviceControlPanel() {
     <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-5 shadow-sm flex flex-col h-full">
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-          <Power className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <Battery className="h-4 w-4 text-slate-400" aria-hidden="true" />
           ESP32 Control Panel
         </h3>
         <span className={cn("text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase tracking-tighter", mode === "live" ? "text-cyan-400 border-cyan-400/30 bg-cyan-400/10" : "text-slate-500 border-slate-700 bg-slate-900/50")}>
@@ -86,27 +79,7 @@ export function DeviceControlPanel() {
         </div>
       </ControlSection>
 
-      <ControlSection title="Autonomous Navigation" hint="Thruster / waypoint behavior">
-        <div className="grid grid-cols-3 gap-2">
-          {NAV_MODES.map((m) => (
-            <button
-              key={m}
-              onClick={() => sendCommand({ nav_mode: m })}
-              className={cn(
-                "rounded-lg border py-2 text-[10px] font-medium transition shadow-sm whitespace-nowrap",
-                local.nav_mode === m
-                  ? "border-cyan-400/30 text-cyan-400 bg-cyan-400/10 hover:bg-cyan-400/20"
-                  : "border-slate-700 bg-slate-900/50 text-slate-400 hover:border-slate-600 hover:text-slate-300",
-              )}
-            >
-              <RotateCw className="h-3 w-3 mr-1.5" aria-hidden="true" />
-              {m}
-            </button>
-          ))}
-        </div>
-      </ControlSection>
-
-      <ControlSection title="On-Demand Sample" hint="Force an immediate lab-grade reading">
+      <ControlSection title="Trigger Instant Sample" hint="Force an immediate lab-grade reading">
         <div className="flex items-center justify-between gap-3">
           <button
             onClick={triggerSample}
@@ -124,50 +97,58 @@ export function DeviceControlPanel() {
         </p>
       </ControlSection>
 
-      <ControlSection title="Aerator / Dosing Relay" hint="Two-state relay control">
-        <button
-          onClick={() => sendCommand({ relay_state: local.relay_state === "ON" ? "OFF" : "ON" })}
-          className={cn(
-            "w-full flex items-center justify-center gap-2 rounded border py-2.5 text-[10px] font-semibold transition shadow-sm",
-            local.relay_state === "ON"
-              ? "border-rose-500/30 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 dark:border-rose-500/30"
-              : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 dark:border-emerald-500/30",
-          )}
-        >
-          <Power className="h-4 w-4" aria-hidden="true" />
-          {local.relay_state === "ON" ? "Relay ON" : "Relay OFF"}
-        </button>
+      <ControlSection title="Turbidity Compensation k‑Factor" hint="Chl_corr = Chl_raw / e^(−k·T)">
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] text-slate-500">k‑Factor</label>
+          <div className="relative">
+            <input
+              type="number"
+              min="0.0001"
+              max="0.1"
+              step="0.0001"
+              value={local.chl_k_factor}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (!Number.isFinite(v)) return;
+                sendDebounced({ chl_k_factor: v });
+              }}
+              className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[10px] text-slate-300 focus:ring-1 focus:ring-cyan-400 outline-none tabular-nums"
+            />
+            <span className="absolute right-3 top-2.5 text-[10px] text-slate-500">×</span>
+          </div>
+        </div>
       </ControlSection>
 
-      <ControlSection title="Calibration Offsets" hint="Applied by ESP32 before publishing">
-        <div className="grid grid-cols-2 gap-3">
-          <CalibInput
-            label="pH offset"
-            value={local.ph_offset}
-            min="-2"
-            max="2"
-            step="0.1"
-            unit=""
-            onChange={(v) => sendDebounced({ ph_offset: v })}
-          />
-          <CalibInput
-            label="Chl‑a k‑factor"
-            value={local.chl_k_factor}
-            min="0.1"
-            max="3"
-            step="0.05"
-            unit="×"
-            onChange={(v) => sendDebounced({ chl_k_factor: v })}
-          />
+      <ControlSection title="Clean‑Water Baseline Calibration" hint="Reference chlorophyll for 0% index">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex-1">
+            <label className="text-[10px] text-slate-500 block mb-1">Baseline (µg/L)</label>
+            <input
+              type="number"
+              min="1"
+              max="200"
+              step="1"
+              value={local.clean_water_baseline}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (!Number.isFinite(v)) return;
+                sendDebounced({ clean_water_baseline: v });
+              }}
+              className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[10px] text-slate-300 focus:ring-1 focus:ring-cyan-400 outline-none tabular-nums"
+            />
+          </div>
+          <button
+            onClick={() => sendCommand({ clean_water_baseline: local.clean_water_baseline })}
+            className="rounded border border-slate-700 bg-slate-900/50 px-3 py-1.5 text-[10px] font-medium text-slate-300 hover:bg-slate-800 transition shadow-sm whitespace-nowrap"
+          >
+            <RefreshCw className="h-3 w-3 mr-1.5" aria-hidden="true" />
+            Calibrate
+          </button>
         </div>
       </ControlSection>
 
       <div className="mt-auto pt-4 flex items-center gap-2 text-[10px] text-slate-500 uppercase tracking-tighter">
-        <MapPin className="h-3 w-3" aria-hidden="true" />
-        <span>
-          Last command:{" "}
-          <span className="font-mono text-slate-300 tabular-nums">{cmd?.updated_at ? new Date(cmd.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span>
-        </span>
+        <span className="font-mono text-slate-300 tabular-nums">{cmd?.updated_at ? new Date(cmd.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span>
       </div>
     </div>
   );
@@ -183,46 +164,6 @@ function ControlSection({ title, hint, children }: { title: string; hint: string
         </div>
       </div>
       {children}
-    </div>
-  );
-}
-
-function CalibInput({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: string;
-  max: string;
-  step: string;
-  unit: string;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="text-[10px] text-slate-500">{label}</label>
-      <div className="relative">
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (!Number.isFinite(v)) return;
-            onChange(v);
-          }}
-          className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[10px] text-slate-300 focus:ring-1 focus:ring-cyan-400 outline-none tabular-nums"
-        />
-        {unit && <span className="absolute right-3 top-2.5 text-[10px] text-slate-500">{unit}</span>}
-      </div>
     </div>
   );
 }

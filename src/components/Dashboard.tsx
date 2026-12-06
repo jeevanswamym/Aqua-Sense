@@ -5,7 +5,6 @@ import { TelemetryGrid } from "@/components/TelemetryGrid";
 import { SpectralVisualizer } from "@/components/SpectralVisualizer";
 import { HistoricalTrends } from "@/components/HistoricalTrends";
 import { DeviceControlPanel } from "@/components/DeviceControlPanel";
-import { GpsMapCard } from "@/components/GpsMapCard";
 import { useAquaSense } from "@/components/AquaSenseProvider";
 
 export function Dashboard() {
@@ -17,33 +16,24 @@ export function Dashboard() {
 
       <main className="flex-1 overflow-y-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {/* KPI Metric Cards Grid (full width, 6 across on xl) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          {/* Top KPI Row — 4 equal-height cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <TelemetryGrid reading={latest} />
           </div>
 
+          {/* Middle Analytics Row — Chart (8/12) + Spectral + Classifier (4/12) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Historical Time-Series Chart — 8 of 12 columns */}
             <div className="lg:col-span-8">
               <HistoricalTrends />
             </div>
-
-            {/* AS7341 Spectral + RGB Visualizer — 4 of 12 columns */}
             <div className="lg:col-span-4">
               <SpectralVisualizer reading={latest} />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Device Control Panel — 7 of 12 columns */}
-            <div className="lg:col-span-7">
-              <DeviceControlPanel />
-            </div>
-
-            {/* GPS & Pod Status — 5 of 12 columns */}
-            <div className="lg:col-span-5">
-              <GpsMapCard />
-            </div>
+          {/* Bottom Control Panel — Full width */}
+          <div>
+            <DeviceControlPanel />
           </div>
         </div>
       </main>

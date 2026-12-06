@@ -1,5 +1,7 @@
 -- ============================================================================
 -- AquaSense — Autonomous floating water quality & spectroradiometric platform
+-- Final prototype hardware: AS7341 Spectral, TIFSS0096 Turbidity,
+-- DS18B20 Temperature, Analog TDS V1.0, 3.7V Li-ion Battery
 -- Run this entire file in the Supabase SQL Editor.
 -- ============================================================================
 
@@ -14,24 +16,25 @@ create table if not exists telemetry_logs (
   device_id text not null,
   created_at timestamptz default now() not null,
 
-  -- Water chemistry
-  ph double precision,                 -- 0 – 14
-  turbidity_ntu double precision,      -- NTU
-  chl_raw double precision,            -- µg/L raw chlorophyll-a
-  chl_corrected double precision,      -- µg/L turbidity-corrected chlorophyll-a
+  -- Chlorophyll-a (AS7341 derived)
+  chl_raw double precision,              -- µg/L raw chlorophyll-a
+  chl_corrected double precision,        -- µg/L turbidity-compensated chlorophyll-a
+  chl_percentage double precision,       -- 0–100% algal density / chlorophyll index
 
-  -- Physico-chemical
-  dissolved_oxygen double precision,   -- mg/L
-  tds double precision,                -- ppm
-  temp_c double precision,             -- °C
+  -- Water physics (TIFSS0096 + DS18B20 + Analog TDS V1.0)
+  turbidity_ntu double precision,        -- NTU
+  tds_ppm double precision,              -- ppm temperature-compensated
+  temp_c double precision,               -- °C DS18B20
 
   -- Spectroradiometry (AS7341) stored as JSONB: { f1_415, f2_445, ..., f8_680, clear, nir }
   spectral_json jsonb,
 
-  -- GNSS
-  lat double precision,
-  lng double precision,
-  battery_pct double precision         -- 0 – 100 (%)
+  -- Power (3.7V Li-ion)
+  battery_v double precision,            -- volts
+  battery_pct double precision,          -- 0 – 100 (%)
+
+  -- Particle classification (computed)
+  particle_type text                     -- clean | algal_bloom | silt_sediment | high_minerals
 );
 
 create index if not exists telemetry_logs_device_created_idx
@@ -45,12 +48,9 @@ create table if not exists device_commands (
   updated_at timestamptz default now() not null,
 
   sampling_interval_sec integer default 300 check (sampling_interval_sec between 60 and 3600),
-  nav_mode text default 'Station-Keeping'
-    check (nav_mode in ('Station-Keeping', 'Waypoint Patrol', 'Manual Hold')),
-  relay_state text default 'OFF' check (relay_state in ('ON', 'OFF')),
   trigger_sample boolean default false,
-  chl_k_factor double precision default 1.0,
-  ph_offset double precision default 0.0
+  chl_k_factor double precision default 0.0085,
+  clean_water_baseline double precision default 1.0
 );
 
 -- ---------------------------------------------------------------------------
@@ -63,10 +63,9 @@ alter publication supabase_realtime add table device_commands;
 -- 4. Seed default command row for the floating pod
 -- ---------------------------------------------------------------------------
 insert into device_commands (
-  device_id, sampling_interval_sec, nav_mode, relay_state,
-  trigger_sample, chl_k_factor, ph_offset
+  device_id, sampling_interval_sec, trigger_sample, chl_k_factor, clean_water_baseline
 ) values (
-  'ESP32-AQUASENSE-01', 300, 'Station-Keeping', 'OFF', false, 1.0, 0.0
+  'ESP32-AQUASENSE-01', 300, false, 0.0085, 1.0
 )
 on conflict (device_id) do nothing;
 
@@ -85,10 +84,9 @@ create policy "dev device_commands all" on device_commands
 -- ---------------------------------------------------------------------------
 -- 6. Helpful views / comments
 -- ---------------------------------------------------------------------------
-comment on table telemetry_logs is 'Water quality & spectroradiometric telemetry from ESP32';
-comment on table device_commands is 'Two-way command and control state for ESP32';
+comment on table telemetry_logs is 'Final prototype telemetry: chlorophyll, turbidity, TDS, temp, spectral, battery';
+comment on table device_commands is 'Two-way command and control state for ESP32 (final prototype)';
 
--- Example: latest reading per device (useful for dashboard polling fallback)
 create or replace view latest_telemetry as
 select distinct on (device_id) *
 from telemetry_logs

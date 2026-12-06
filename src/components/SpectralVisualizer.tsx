@@ -12,7 +12,7 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import { Palette, Droplet } from "lucide-react";
-import { WaterClassifier } from "./WaterClassifier";
+import { ParticleClassifier } from "./ParticleClassifier";
 import type { SpectralChannels, TelemetryReading } from "@/types";
 
 /** Rough RGB approximation from AS7341 channels, normalized to 0-255. */
@@ -121,7 +121,7 @@ export function SpectralVisualizer({ reading }: SpectralVisualizerProps) {
       </div>
 
       <div className="mt-5">
-        <WaterClassifier reading={reading} />
+        <ParticleClassifier reading={reading} />
       </div>
     </div>
   );

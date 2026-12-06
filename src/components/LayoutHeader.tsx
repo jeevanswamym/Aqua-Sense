@@ -1,6 +1,6 @@
 "use client";
 
-import { Droplets, Play } from "lucide-react";
+import { Battery, Droplets, Play, Wifi } from "lucide-react";
 import { cn } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { useAquaSense } from "@/components/AquaSenseProvider";
@@ -15,6 +15,8 @@ export function LayoutHeader() {
         hour12: true,
       })
     : null;
+  const batteryV = latest?.battery_v ?? null;
+  const batteryPct = latest?.battery_pct ?? null;
 
   return (
     <header className="h-16 sticky top-0 z-30 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md supports-[backdrop-filter]:bg-slate-950/80">
@@ -58,6 +60,28 @@ export function LayoutHeader() {
               </span>
             )}
           </div>
+
+          {/* Battery + Wi-Fi status pill */}
+          <div className={cn(
+            "flex items-center gap-2 rounded border px-3 py-1.5",
+            "border-slate-700 bg-slate-900/50",
+          )}>
+            <Battery className="h-3 w-3 text-slate-400" aria-hidden="true" />
+            <span className="text-[10px] font-mono text-slate-300 tabular-nums whitespace-nowrap">
+              {batteryV != null ? batteryV.toFixed(2) : "—"} V
+            </span>
+            <span className="text-[10px] font-mono text-slate-400 tabular-nums whitespace-nowrap">
+              {batteryPct != null ? batteryPct.toFixed(0) : "—"}%
+            </span>
+            <Wifi className="h-3 w-3" aria-hidden="true" />
+            <span className={cn(
+              "text-[10px] font-medium uppercase tracking-tighter whitespace-nowrap",
+              connected ? "text-cyan-400" : "text-slate-500",
+            )}>
+              {connected ? "ONLINE" : "OFFLINE"}
+            </span>
+          </div>
+
           <button
             onClick={() => setMode(live ? "mock" : "live")}
             className={cn(

@@ -27,54 +27,50 @@ const spectralBase: SpectralChannels = {
 
 /** Mutable simulation state so readings drift realistically over time. */
 export class MockSim {
-  ph = 7.2;
-  turbidity = 3.2;
   chlRaw = 6.4;
-  do = 7.9;
+  turbidity = 3.2;
   tds = 180;
   temp = 22;
-  battery = 98;
-  lat = 37.7749;
-  lng = -122.4194;
-  solar = 65;
+  batteryV = 3.9;
+  batteryPct = 98;
 
   next(): TelemetryReading {
     const now = new Date();
-
-    // Slow random walk for baseline parameters
-    this.ph += (Math.random() * 2 - 1) * 0.04;
-    this.ph = clamp(this.ph, 6.5, 8.0);
 
     // Turbidity: calm baseline with occasional runoff spikes
     if (Math.random() < 0.02) this.turbidity = 18 + Math.random() * 60; // spike
     else this.turbidity += (Math.random() * 2 - 1) * 0.5;
     this.turbidity = clamp(this.turbidity, 0.5, 90);
 
-    // Chlorophyll correlates loosely with turbidity spikes (algal response)
+    // Chlorophyll raw correlates loosely with turbidity spikes (algal response)
     const bloomFactor = this.turbidity > 25 ? 1.4 : 1.0;
     this.chlRaw += (Math.random() * 2 - 1) * 0.25 * bloomFactor;
     this.chlRaw = clamp(this.chlRaw, 1, 45);
 
-    // Dissolved oxygen inversely tracks temperature, small noise
-    this.do += (Math.random() * 2 - 1) * 0.08;
-    this.do = clamp(this.do, 4.5, 9.5);
+    // Turbidity-corrected chlorophyll: Chl_corr = Chl_raw / e^(-k * T)
+    const k = 0.0085;
+    const chlCorrected = this.chlRaw / Math.exp(-k * this.temp);
 
+    // Chlorophyll percentage 0–100% relative to clean baseline (approx 50 µg/L max)
+    const chlPct = clamp((chlCorrected / 50) * 100, 0, 100);
+
+    // TDS temperature-compensated
     this.tds += (Math.random() * 2 - 1) * 2;
-    this.tds = clamp(this.tds, 120, 320);
+    this.tds = clamp(this.tds, 120, 900);
 
+    // Temperature DS18B20
     this.temp += (Math.random() * 2 - 1) * 0.15;
     this.temp = clamp(this.temp, 16, 28);
 
-    // GPS jitter (~3 m noise around home)
-    this.lat += (Math.random() * 2 - 1) * 0.00003;
-    this.lng += (Math.random() * 2 - 1) * 0.00003;
-
-    // Battery: slow drain with periodic solar top-up
-    this.battery -= 0.004;
-    this.solar += (Math.random() * 2 - 1) * 3;
-    this.solar = clamp(this.solar, 0, 100);
-    if (this.solar > 70 && Math.random() < 0.15) this.battery = clamp(this.battery + 0.05, 0, 100);
-    this.battery = clamp(this.battery, 12, 100);
+    // Battery 3.7V Li-ion: slow drain with periodic solar top-up
+    this.batteryV -= 0.0002;
+    this.batteryPct -= 0.004;
+    if (Math.random() < 0.15) {
+      this.batteryV = clamp(this.batteryV + 0.02, 3.3, 4.2);
+      this.batteryPct = clamp(this.batteryPct + 0.5, 0, 100);
+    }
+    this.batteryV = clamp(this.batteryV, 3.0, 4.2);
+    this.batteryPct = clamp(this.batteryPct, 12, 100);
 
     // Spectral: green/red rise during bloom-like conditions
     const algal = this.chlRaw > 20 ? 1.5 : 1.0;
@@ -87,21 +83,26 @@ export class MockSim {
     spectral.clear = 7500 + Math.random() * 2000;
     spectral.nir = 600 + Math.random() * 400;
 
+    // Particle classification hint
+    let particleType: TelemetryReading["particle_type"] = "clean";
+    if (chlPct > 60 && this.turbidity > 25) particleType = "algal_bloom";
+    else if (this.turbidity > 25 && chlPct < 25) particleType = "silt_sediment";
+    else if (this.turbidity <= 25 && this.tds > 600) particleType = "high_minerals";
+
     return {
       id: `mock-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       device_id: DEVICE_ID,
       created_at: now.toISOString(),
-      ph: parseFloat(this.ph.toFixed(2)),
-      turbidity_ntu: parseFloat(this.turbidity.toFixed(2)),
       chl_raw: parseFloat(this.chlRaw.toFixed(2)),
-      chl_corrected: parseFloat((this.chlRaw * 0.92).toFixed(2)), // k-factor ~0.92 mock
-      dissolved_oxygen: parseFloat(this.do.toFixed(2)),
-      tds: Math.round(this.tds),
+      chl_corrected: parseFloat(chlCorrected.toFixed(2)),
+      chl_percentage: parseFloat(chlPct.toFixed(1)),
+      turbidity_ntu: parseFloat(this.turbidity.toFixed(2)),
+      tds_ppm: Math.round(this.tds),
       temp_c: parseFloat(this.temp.toFixed(2)),
       spectral_json: spectral,
-      lat: parseFloat(this.lat.toFixed(6)),
-      lng: parseFloat(this.lng.toFixed(6)),
-      battery_pct: parseFloat(this.battery.toFixed(1)),
+      battery_v: parseFloat(this.batteryV.toFixed(2)),
+      battery_pct: parseFloat(this.batteryPct.toFixed(1)),
+      particle_type: particleType,
     };
   }
 }
@@ -125,7 +126,6 @@ export function generateMockHistory(range: TimeRange, sim: MockSim): TelemetryRe
 
   for (let i = 0; i < pointCount; i++) {
     const ts = new Date(now - spanMs + i * stepMs);
-    // Advance simulation deterministically-ish by calling next() then overriding timestamp
     const r = sim.next();
     readings.push({ ...r, created_at: ts.toISOString() });
   }
@@ -143,10 +143,8 @@ export function defaultCommands(): DeviceCommand {
     device_id: DEVICE_ID,
     updated_at: new Date().toISOString(),
     sampling_interval_sec: 300,
-    nav_mode: "Station-Keeping",
-    relay_state: "OFF",
     trigger_sample: false,
-    chl_k_factor: 1.0,
-    ph_offset: 0.0,
+    chl_k_factor: 0.0085,
+    clean_water_baseline: 1.0,
   };
 }

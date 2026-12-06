@@ -3,16 +3,16 @@
 import { Battery, Droplets, Gauge, Thermometer, Wifi } from "lucide-react";
 import { cn } from "@/components/ui";
 import { StatusBadge } from "@/components/StatusBadge";
-import { assess, PARAM_THRESHOLDS, statusColor } from "@/lib/thresholds";
-import type { ParamStatus, TelemetryReading } from "@/types";
+import { assess, assessChlPct, PARAM_THRESHOLDS, statusColor } from "@/lib/thresholds";
+import type { TelemetryReading } from "@/types";
 
 const ICONS: Record<string, React.ElementType> = {
-  ph: Gauge,
-  turbidity_ntu: Droplets,
   chl_corrected: Droplets,
-  dissolved_oxygen: Gauge,
-  tds: Droplets,
+  chl_percentage: Gauge,
   temp_c: Thermometer,
+  turbidity_ntu: Droplets,
+  tds_ppm: Droplets,
+  battery_v: Battery,
   battery_pct: Battery,
 };
 
@@ -20,7 +20,7 @@ interface TelemetryCardProps {
   param: keyof typeof PARAM_THRESHOLDS;
   label: string;
   value: number | null;
-  status: ParamStatus;
+  status: "optimal" | "warning" | "critical" | "unknown";
   updatedAt: string | null;
   unit?: string;
 }
@@ -84,11 +84,12 @@ export function cardFor(
   param: keyof typeof PARAM_THRESHOLDS,
   label: string,
   unit: string,
+  options?: { isChlPct?: boolean },
 ): TelemetryCardProps {
   const value = reading
     ? ((reading as unknown as Record<string, unknown>)[param] as number | null)
     : null;
-  const status = assess(param, value);
+  const status = options?.isChlPct ? assessChlPct(value) : assess(param, value);
   const updatedAt = reading?.created_at
     ? new Date(reading.created_at).toLocaleString([], {
         hour: "2-digit",
